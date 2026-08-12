@@ -9,7 +9,7 @@
     <RootNamespace>PowerModeSwitcher</RootNamespace>
     <AssemblyName>PowerModeSwitcher</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon />
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
     <InvariantGlobalization>true</InvariantGlobalization>
     <Platforms>AnyCPU;x64</Platforms>
   </PropertyGroup>

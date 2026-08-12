@@ -6,25 +6,29 @@ namespace PowerModeSwitcher;
 public sealed class TrayContext : ApplicationContext
 {
     private readonly NotifyIcon _trayIcon;
+    private readonly PowerModeController _controller;
     private readonly ToolStripMenuItem _meetingItem;
     private readonly ToolStripMenuItem _workplaceItem;
     private readonly ToolStripMenuItem _autoStartItem;
-    private readonly AppSettings _settings;
+    private SettingsForm? _settingsForm;
 
     public TrayContext()
     {
-        _settings = AppSettings.Load();
+        _controller = new PowerModeController();
 
-        _meetingItem = new ToolStripMenuItem("Планёрка", null, (_, _) => SwitchProfile(PowerProfile.Meeting));
-        _workplaceItem = new ToolStripMenuItem("Рабочее место", null, (_, _) => SwitchProfile(PowerProfile.Workplace));
+        var openItem = new ToolStripMenuItem("Открыть окно", null, (_, _) => ShowSettingsWindow());
+        _meetingItem = new ToolStripMenuItem("Планёрка", null, (_, _) => SwitchProfileSafe(PowerProfile.Meeting));
+        _workplaceItem = new ToolStripMenuItem("Рабочее место", null, (_, _) => SwitchProfileSafe(PowerProfile.Workplace));
 
         _autoStartItem = new ToolStripMenuItem("Запускать при входе в Windows") { CheckOnClick = true };
-        _autoStartItem.Checked = AutoStart.IsEnabled();
-        _autoStartItem.Click += (_, _) => AutoStart.SetEnabled(_autoStartItem.Checked);
+        _autoStartItem.Checked = _controller.AutoStartEnabled;
+        _autoStartItem.Click += (_, _) => _controller.SetAutoStart(_autoStartItem.Checked);
 
-        var exitItem = new ToolStripMenuItem("Выход", null, (_, _) => ExitThread());
+        var exitItem = new ToolStripMenuItem("Выход", null, (_, _) => ExitApplication());
 
         var menu = new ContextMenuStrip();
+        menu.Items.Add(openItem);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_meetingItem);
         menu.Items.Add(_workplaceItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -34,43 +38,37 @@ public sealed class TrayContext : ApplicationContext
 
         _trayIcon = new NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = AppIcon.Current,
             ContextMenuStrip = menu,
             Visible = true,
         };
+        _trayIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+                ShowSettingsWindow();
+        };
 
-        UpdateMenuChecks();
+        _controller.Changed += (_, _) => UpdateTrayVisuals();
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         try
         {
-            CaptureVideoIdleBaselineIfNeeded();
-            ApplyCurrentProfile();
+            _controller.Initialize();
         }
         catch (Exception ex)
         {
             ShowError("Не удалось применить настройки электропитания при запуске", ex);
         }
+
+        UpdateTrayVisuals();
     }
-
-    private void CaptureVideoIdleBaselineIfNeeded()
-    {
-        if (_settings.BaselineVideoIdleAcSeconds.HasValue && _settings.BaselineVideoIdleDcSeconds.HasValue)
-            return;
-
-        _settings.BaselineVideoIdleAcSeconds = PowerScheme.ReadVideoIdleAcSeconds();
-        _settings.BaselineVideoIdleDcSeconds = PowerScheme.ReadVideoIdleDcSeconds();
-        _settings.Save();
-    }
-
-    private static bool ExternalMonitorConnected => Screen.AllScreens.Length > 1;
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
         try
         {
-            ApplyCurrentProfile();
+            _controller.Refresh();
         }
         catch (Exception ex)
         {
@@ -78,18 +76,11 @@ public sealed class TrayContext : ApplicationContext
         }
     }
 
-    private void SwitchProfile(PowerProfile profile)
+    private void SwitchProfileSafe(PowerProfile profile)
     {
-        if (_settings.Profile == profile)
-            return;
-
-        _settings.Profile = profile;
-        _settings.Save();
-        UpdateMenuChecks();
-
         try
         {
-            ApplyCurrentProfile();
+            _controller.SwitchProfile(profile);
             _trayIcon.ShowBalloonTip(
                 1500,
                 "Режим питания",
@@ -102,50 +93,34 @@ public sealed class TrayContext : ApplicationContext
         }
     }
 
-    private void UpdateMenuChecks()
+    private void UpdateTrayVisuals()
     {
-        _meetingItem.Checked = _settings.Profile == PowerProfile.Meeting;
-        _workplaceItem.Checked = _settings.Profile == PowerProfile.Workplace;
+        _meetingItem.Checked = _controller.CurrentProfile == PowerProfile.Meeting;
+        _workplaceItem.Checked = _controller.CurrentProfile == PowerProfile.Workplace;
+
+        bool monitor = _controller.ExternalMonitorConnected;
+        _trayIcon.Text = $"PowerModeSwitcher — монитор: {(monitor ? "подключён" : "нет")}";
     }
 
-    private void ApplyCurrentProfile()
+    private void ShowSettingsWindow()
     {
-        bool externalMonitor = ExternalMonitorConnected;
-
-        if (_settings.Profile == PowerProfile.Meeting)
+        if (_settingsForm is { IsDisposed: false })
         {
-            // Lid closed always sends the laptop to sleep in this profile.
-            PowerScheme.SetLidAction(LidAction.Sleep, LidAction.Sleep);
-
-            if (externalMonitor)
-                PowerScheme.SetVideoIdleSeconds(0, 0); // never blank the screen while presenting
-            else
-                RestoreVideoIdleBaseline();
-        }
-        else // Workplace
-        {
-            RestoreVideoIdleBaseline();
-
-            var lidAction = externalMonitor ? LidAction.DoNothing : LidAction.Sleep;
-            PowerScheme.SetLidAction(lidAction, lidAction);
+            _settingsForm.Show();
+            _settingsForm.WindowState = FormWindowState.Normal;
+            _settingsForm.Activate();
+            return;
         }
 
-        PowerScheme.ApplyActiveScheme();
-        _trayIcon.Text = TrayText(externalMonitor);
+        _settingsForm = new SettingsForm(_controller);
+        _settingsForm.Show();
     }
 
-    private void RestoreVideoIdleBaseline()
+    private void ExitApplication()
     {
-        uint ac = _settings.BaselineVideoIdleAcSeconds ?? 600;
-        uint dc = _settings.BaselineVideoIdleDcSeconds ?? 300;
-        PowerScheme.SetVideoIdleSeconds(ac, dc);
-    }
-
-    private static string TrayText(bool externalMonitor)
-    {
-        string text = $"PowerModeSwitcher — монитор: {(externalMonitor ? "подключён" : "нет")}";
-        // NotifyIcon.Text is capped at 127 chars on modern Windows; this is always short.
-        return text;
+        _settingsForm?.AllowClose();
+        _settingsForm?.Close();
+        ExitThread();
     }
 
     private void ShowError(string title, Exception ex)
