@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Интеграции с блогерами</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface: #fcfcfb;
+  --border: #e4e3de;
+  --grid: #ecebe7;
+  --text: #0b0b0b;
+  --text-2: #52514e;
+  --text-3: #7c7b76;
+  --accent: #2a78d6;
+  --s1: #2a78d6; /* новые ролики недели */
+  --s2: #eb6834; /* текущий месяц */
+  --s3: #1baf7a; /* хвост прошлых месяцев */
+  --good: #0a7d0a;
+  --bad: #c43030;
+  --warn-bg: #fff4dc;
+  --hover: #f0efeb;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121211; --surface: #1a1a19; --border: #2e2e2b; --grid: #262624;
+    --text: #ffffff; --text-2: #c3c2b7; --text-3: #8f8e86; --accent: #3987e5;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --good: #3cc13c; --bad: #e66767; --warn-bg: #3a2f14; --hover: #242422;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121211; --surface: #1a1a19; --border: #2e2e2b; --grid: #262624;
+  --text: #ffffff; --text-2: #c3c2b7; --text-3: #8f8e86; --accent: #3987e5;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  --good: #3cc13c; --bad: #e66767; --warn-bg: #3a2f14; --hover: #242422;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 48px; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.meta { color: var(--text-3); font-size: 13px; margin-top: 2px; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+select, input[type=search], button {
+  font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px; min-height: 34px;
+}
+button { cursor: pointer; }
+button:hover { background: var(--hover); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; min-width: 0; }
+.card h2 { font-size: 15px; margin: 0 0 4px; }
+.card .hint { color: var(--text-3); font-size: 12.5px; margin: 0 0 12px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.kpi .label { color: var(--text-2); font-size: 12.5px; }
+.kpi .value { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.kpi .sub { color: var(--text-3); font-size: 12.5px; }
+.delta-up { color: var(--good); font-weight: 600; }
+.delta-down { color: var(--bad); font-weight: 600; }
+.bar { height: 6px; background: var(--grid); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-2); white-space: nowrap; }
+.badge.lock::before { content: "🔒 "; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin: 4px 0 8px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; z-index: 5; min-width: 200px; }
+.tip b { font-variant-numeric: tabular-nums; }
+.tip .row { display: flex; justify-content: space-between; gap: 12px; }
+.tip .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--text-2); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--surface); }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text); }
+th.asc::after { content: " ▲"; font-size: 9px; }
+th.desc::after { content: " ▼"; font-size: 9px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr:hover { background: var(--hover); }
+tr.warn td:first-child { box-shadow: inset 3px 0 0 #fab219; }
+.muted { color: var(--text-3); }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.toolbar input[type=search] { flex: 1 1 200px; }
+.issues li { margin-bottom: 6px; }
+.issues ul { padding-left: 18px; margin: 4px 0 10px; color: var(--text-2); }
+.empty { color: var(--text-3); padding: 12px 0; }
+#loading { padding: 60px 0; text-align: center; color: var(--text-3); }
+.err { background: var(--warn-bg); border-radius: 8px; padding: 12px; }
+.cpm-good { color: var(--good); }
+.cpm-bad { color: var(--bad); }
+.small { font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Интеграции с блогерами</h1>
+      <div class="meta" id="meta">загрузка…</div>
+    </div>
+    <div class="controls">
+      <label class="muted small" for="month">Месяц отчёта</label>
+      <select id="month" aria-label="Месяц отчёта"></select>
+      <button id="reload" type="button">Обновить</button>
+    </div>
+  </header>
+
+  <div id="loading">Загружаю данные…</div>
+  <div id="app" hidden>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h2>Прирост просмотров по неделям</h2>
+      <p class="hint">Сколько просмотров добавили все ролики за неделю (пн–вс). Неделя к неделе сравнивает приросты, а не накопленный итог.</p>
+      <div class="legend">
+        <span style="--c:var(--s1)">Ролики, вышедшие на этой неделе</span>
+        <span style="--c:var(--s2)">Остальные ролики текущего месяца</span>
+        <span style="--c:var(--s3)">Хвост прошлых месяцев</span>
+      </div>
+      <div class="chart" id="weekChart"><div class="tip" id="weekTip"></div></div>
+      <div class="tablewrap" style="margin-top:12px"><table id="weekTable"></table></div>
+    </div>
+
+    <div class="card">
+      <h2>Месяцы</h2>
+      <p class="hint">В месяц попадают ролики, вышедшие с 8-го числа до последних 7 дней: последние 7 дней месяца уходят в следующий. «На закрытие» — просмотры этих роликов на последний день месяца, зафиксированы и не меняются. «Сейчас» — живое значение, разница показывает, сколько набрали после закрытия.</p>
+      <div class="tablewrap"><table id="monthTable"></table></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Залёты прошлых месяцев</h2>
+        <p class="hint">Ролики прошлых месяцев с наибольшим приростом за последнюю полную неделю.</p>
+        <div class="tablewrap"><table id="hotTable"></table></div>
+      </div>
+      <div class="card">
+        <h2>Площадки</h2>
+        <p class="hint">Все отслеживаемые ролики, просмотры на сейчас.</p>
+        <div class="tablewrap"><table id="platformTable"></table></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="launchTitle">Интеграции</h2>
+      <p class="hint">Просмотры собираются автоматически раз в день по ссылке из колонки «Ссылка на публикацию». CPM = гонорар / просмотры × 1000, CPM с товаром включает товар и доставку.</p>
+      <div class="toolbar">
+        <input type="search" id="search" placeholder="Поиск: блогер, артикул, статус…" aria-label="Поиск">
+        <select id="platformFilter" aria-label="Площадка"></select>
+        <select id="scope" aria-label="Какие интеграции">
+          <option value="month">Выбранный месяц</option>
+          <option value="all">Все месяцы</option>
+          <option value="waiting">Ожидают выхода</option>
+        </select>
+        <button id="csv" type="button">⬇ CSV</button>
+      </div>
+      <div class="tablewrap"><table id="launchTable"></table></div>
+    </div>
+
+    <div class="card" id="issuesCard">
+      <h2>Проверить в таблице</h2>
+      <p class="hint">Строки листа «Запуски», в которых что-то мешает считать правильно.</p>
+      <div id="issues" class="issues"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+var ACCESS_KEY = <?= JSON.stringify(accessKey || '') ?>;
+var D = null;
+var MONTHS_RU = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+var nf = new Intl.NumberFormat('ru-RU');
+
+function fmt(n) { return n === null || n === undefined || isNaN(n) ? '—' : nf.format(Math.round(n)); }
+function fmtShort(n) {
+  if (n === null || n === undefined) return '—';
+  var a = Math.abs(n);
+  if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace('.', ',') + ' млн';
+  if (a >= 1e3) return (n / 1e3).toFixed(a >= 1e5 ? 0 : 1).replace('.', ',') + ' тыс';
+  return fmt(n);
+}
+function rub(n) { return n === null || n === undefined ? '—' : fmt(n) + ' ₽'; }
+function dm(iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '—'; }
+function dmy(iso) { return iso ? dm(iso) + '.' + iso.slice(0, 4) : '—'; }
+function monthName(m) { return MONTHS_RU[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4); }
+function pct(x) { return x === null || x === undefined ? '—' : (x > 0 ? '+' : '') + (x * 100).toFixed(1).replace('.', ',') + '%'; }
+function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function deltaHtml(x, suffix) {
+  if (x === null || x === undefined) return '<span class="muted">нет базы для сравнения</span>';
+  return '<span class="' + (x >= 0 ? 'delta-up' : 'delta-down') + '">' + (x >= 0 ? '▲ ' : '▼ ') + pct(x).replace('+', '') + '</span> ' + (suffix || '');
+}
+
+function load() {
+  document.getElementById('meta').textContent = 'загрузка…';
+  if (window.__DATA__) { render(window.__DATA__); return; }
+  google.script.run
+    .withSuccessHandler(function (json) { render(JSON.parse(json)); })
+    .withFailureHandler(function (e) {
+      document.getElementById('loading').innerHTML = '<div class="err">Не удалось загрузить данные: ' + esc(e.message) + '</div>';
+    })
+    .getDashboardData(ACCESS_KEY);
+}
+
+function render(data) {
+  D = data;
+  document.getElementById('loading').hidden = true;
+  document.getElementById('app').hidden = false;
+  document.getElementById('meta').innerHTML = 'обновлено ' + esc(data.updatedAt || data.today) +
+    ' МСК · данные о просмотрах на ' + (data.lastSnapshotDate ? dmy(data.lastSnapshotDate) : '— (сбор ещё не запускался)') +
+    (data.pendingRuns ? ' · идёт сбор…' : '') +
+    (data.sheetUrl ? ' · <a href="' + esc(data.sheetUrl) + '">таблица ↗</a>' : '');
+
+  var sel = document.getElementById('month');
+  var prev = sel.value;
+  sel.innerHTML = data.months.slice().reverse().map(function (m) {
+    return '<option value="' + m.month + '">' + monthName(m.month) + (m.viewsFrozen !== null ? ' 🔒' : '') + '</option>';
+  }).join('');
+  var def = data.today.slice(0, 7);
+  sel.value = prev || (data.months.some(function (m) { return m.month === def; }) ? def : data.months[data.months.length - 1].month);
+
+  var platforms = {};
+  data.launches.forEach(function (l) { if (l.platform) platforms[l.platform] = 1; });
+  var pf = document.getElementById('platformFilter'), pfPrev = pf.value;
+  pf.innerHTML = '<option value="">Все площадки</option>' + Object.keys(platforms).sort().map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
+  pf.value = pfPrev;
+
+  renderMonthDependent();
+  renderWeeks();
+  renderMonths();
+  renderHot();
+  renderPlatforms();
+  renderIssues();
+}
+
+function selectedMonth() {
+  var m = document.getElementById('month').value;
+  return D.months.filter(function (x) { return x.month === m; })[0];
+}
+
+function renderMonthDependent() { renderKpis(); renderLaunches(); }
+
+// ---------- KPI ----------
+function renderKpis() {
+  var m = selectedMonth();
+  var lw = D.lastFullWeek, cw = D.currentWeek;
+  var monthViews = m.viewsFrozen !== null ? m.viewsFrozen : m.viewsLive;
+  var plan = m.plan || {};
+  var tiles = [
+    {
+      label: 'Прирост за прошлую неделю',
+      value: fmt(lw.total),
+      sub: deltaHtml(lw.wow, 'к неделе ' + dm(D.weeks[D.weeks.length - 3].start) + '–' + dm(D.weeks[D.weeks.length - 3].end)) +
+        '<br>' + dm(lw.start) + '–' + dm(lw.end) + (lw.frozen ? ' <span class="badge lock">зафиксировано</span>' : '')
+    },
+    {
+      label: 'Прирост текущей недели',
+      value: fmt(cw.total),
+      sub: 'с ' + dm(cw.start) + ', неделя идёт · новых роликов: ' + cw.newReels
+    },
+    {
+      label: 'Просмотры месяца · ' + monthName(m.month),
+      value: fmt(monthViews),
+      sub: (m.viewsFrozen !== null
+        ? '<span class="badge lock">на ' + dm(m.month + '-' + lastDay(m.month)) + '</span> сейчас ' + fmt(m.viewsLive)
+        : 'живое значение, фиксация ' + dm(m.month + '-' + lastDay(m.month))),
+      plan: plan.views ? { done: monthViews, total: plan.views, text: 'план ' + fmt(plan.views) } : null
+    },
+    {
+      label: 'Интеграций в месяце',
+      value: fmt(m.launches),
+      sub: 'роликов ' + m.reels + ' · бартер ' + m.barter,
+      plan: plan.launches ? { done: m.launches, total: plan.launches, text: 'план ' + plan.launches } : null
+    },
+    {
+      label: 'Расход месяца',
+      value: rub(m.cost),
+      sub: 'гонорары ' + rub(m.fee) + '<br>товар и доставка ' + rub(m.goods)
+    },
+    {
+      label: 'CPM месяца',
+      value: m.cpm === null ? '—' : rub(m.cpm),
+      sub: 'с товаром ' + (m.cpmFull === null ? '—' : rub(m.cpmFull)) + (plan.cpm ? '<br>цель ' + rub(plan.cpm) : '')
+    }
+  ];
+  document.getElementById('kpis').innerHTML = tiles.map(function (t) {
+    var bar = t.plan ? '<div class="bar" role="img" aria-label="' + Math.round(t.plan.done / t.plan.total * 100) + '% плана"><i style="width:' +
+      Math.min(100, t.plan.done / t.plan.total * 100) + '%"></i></div><div class="sub">' + Math.round(t.plan.done / t.plan.total * 100) + '% · ' + t.plan.text + '</div>' : '';
+    return '<div class="kpi"><div class="label">' + t.label + '</div><div class="value">' + t.value + '</div><div class="sub">' + t.sub + '</div>' + bar + '</div>';
+  }).join('');
+}
+function lastDay(month) { return String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()); }
+
+// ---------- недельный график ----------
+function renderWeeks() {
+  var weeks = D.weeks;
+  var box = document.getElementById('weekChart');
+  var W = Math.max(box.clientWidth, 320), H = 260, padL = 52, padR = 8, padT = 16, padB = 40;
+  var max = Math.max.apply(null, weeks.map(function (w) { return w.total; }).concat([1]));
+  var step = niceStep(max / 4), top = Math.ceil(max / step) * step;
+  var y = function (v) { return padT + (H - padT - padB) * (1 - v / top); };
+  var slot = (W - padL - padR) / weeks.length, bw = Math.min(40, slot * 0.6);
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Прирост просмотров по неделям">';
+  for (var v = 0; v <= top; v += step) {
+    svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/>' +
+      '<text x="' + (padL - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="var(--text-3)">' + fmtShort(v) + '</text>';
+  }
+  var labelEvery = slot < 44 ? 2 : 1;
+  weeks.forEach(function (w, i) {
+    var x = padL + slot * i + (slot - bw) / 2, base = y(0);
+    var parts = [['incNew', 'var(--s1)'], ['incCurrent', 'var(--s2)'], ['incTail', 'var(--s3)']];
+    var acc = 0, segs = parts.filter(function (p) { return w[p[0]] > 0; });
+    segs.forEach(function (p, j) {
+      var v0 = acc, v1 = acc + w[p[0]]; acc = v1;
+      var y0 = y(v0), y1 = y(v1), h = Math.max(0, y0 - y1 - (j > 0 ? 2 : 0));
+      var isTop = j === segs.length - 1;
+      var faded = w.current || w.partial;
+      svg += isTop ? roundTop(x, y1, bw, h, Math.min(4, h), p[1], faded) :
+        '<rect x="' + x + '" y="' + y1 + '" width="' + bw + '" height="' + h + '" fill="' + p[1] + '"' + (faded ? ' fill-opacity=".45"' : '') + '/>';
+      base = y1;
+    });
+    if (i % labelEvery === (weeks.length - 1) % labelEvery) {
+      svg += '<text x="' + (x + bw / 2) + '" y="' + (H - padB + 16) + '" text-anchor="middle" font-size="11" fill="var(--text-3)">' + dm(w.start) + '</text>';
+    }
+    if (w.partial && !w.current) svg += '<text x="' + (x + bw / 2) + '" y="' + (H - padB + 30) + '" text-anchor="middle" font-size="10.5" fill="var(--text-3)">н/д</text>';
+    if (w.current) svg += '<text x="' + (x + bw / 2) + '" y="' + (H - padB + 30) + '" text-anchor="middle" font-size="10.5" fill="var(--text-3)">идёт</text>';
+    svg += '<rect class="hit" data-i="' + i + '" x="' + (padL + slot * i) + '" y="' + padT + '" width="' + slot + '" height="' + (H - padT - padB) + '" fill="transparent"/>';
+  });
+  svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="var(--text-3)"/>';
+  svg += '</svg>';
+  box.innerHTML = svg + '<div class="tip" id="weekTip"></div>';
+  var tip = document.getElementById('weekTip');
+  box.querySelectorAll('.hit').forEach(function (r) {
+    r.addEventListener('mousemove', function (e) {
+      var w = weeks[+r.dataset.i];
+      tip.innerHTML = '<div><b>' + dm(w.start) + '–' + dm(w.end) + '</b> · ' + w.key.slice(5) + (w.current ? ' · идёт' : w.frozen ? ' · 🔒' : '') + '</div>' +
+        (w.partial ? '<div class="muted small">неполные данные: сбор ещё не работал в начале недели</div>' : '') +
+        tipRow('var(--s1)', 'Новые ролики (' + w.newReels + ')', w.incNew) +
+        tipRow('var(--s2)', 'Текущий месяц', w.incCurrent) +
+        tipRow('var(--s3)', 'Хвост прошлых', w.incTail) +
+        '<div class="row" style="border-top:1px solid var(--grid);margin-top:4px;padding-top:4px"><span>Всего</span><b>' + fmt(w.total) + '</b></div>' +
+        '<div class="row"><span>Неделя к неделе</span><b>' + pct(w.wow) + '</b></div>';
+      tip.style.display = 'block';
+      var rect = box.getBoundingClientRect();
+      var tx = e.clientX - rect.left + 14, ty = e.clientY - rect.top - 10;
+      if (tx + tip.offsetWidth > rect.width) tx = e.clientX - rect.left - tip.offsetWidth - 14;
+      tip.style.left = Math.max(0, tx) + 'px'; tip.style.top = Math.max(0, ty) + 'px';
+    });
+    r.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
+  });
+
+  var rows = weeks.slice().reverse();
+  document.getElementById('weekTable').innerHTML =
+    '<thead><tr><th>Неделя</th><th class="num">Новых роликов</th><th class="num">Прирост: новые</th><th class="num">Текущий месяц</th><th class="num">Хвост прошлых</th><th class="num">Всего</th><th class="num">Неделя к неделе</th><th></th></tr></thead><tbody>' +
+    rows.map(function (w) {
+      return '<tr><td>' + dm(w.start) + '–' + dm(w.end) + ' <span class="muted">' + w.key.slice(5) + '</span></td><td class="num">' + w.newReels +
+        '</td><td class="num">' + fmt(w.incNew) + '</td><td class="num">' + fmt(w.incCurrent) + '</td><td class="num">' + fmt(w.incTail) +
+        '</td><td class="num"><b>' + fmt(w.total) + '</b></td><td class="num">' + (w.wow === null ? '—' : '<span class="' + (w.wow >= 0 ? 'delta-up' : 'delta-down') + '">' + pct(w.wow) + '</span>') +
+        '</td><td>' + (w.current ? '<span class="badge">идёт</span>' : w.frozen ? '<span class="badge lock">зафикс.</span>' : w.partial ? '<span class="badge" title="Сбор ещё не работал в начале недели">неполные данные</span>' : '') + '</td></tr>';
+    }).join('') + '</tbody>';
+}
+function tipRow(c, label, v) { return '<div class="row"><span><i class="dot" style="background:' + c + '"></i>' + label + '</span><b>' + fmt(v) + '</b></div>'; }
+function roundTop(x, y, w, h, r, fill, faded) {
+  if (h <= 0) return '';
+  r = Math.min(r, w / 2, h);
+  return '<path d="M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z" fill="' + fill + '"' + (faded ? ' fill-opacity=".45"' : '') + '/>';
+}
+function niceStep(raw) {
+  if (raw <= 0) return 1;
+  var p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+
+// ---------- месяцы ----------
+function renderMonths() {
+  var rows = D.months.slice().reverse();
+  document.getElementById('monthTable').innerHTML =
+    '<thead><tr><th>Месяц</th><th>Выход роликов</th><th class="num">Интеграций</th><th class="num">Роликов</th><th class="num">Бартер</th><th class="num">На закрытие</th><th class="num">Сейчас</th><th class="num">После закрытия</th><th class="num">Гонорары</th><th class="num">Товар + доставка</th><th class="num">CPM</th><th class="num">CPM с товаром</th><th class="num">План просмотров</th></tr></thead><tbody>' +
+    rows.map(function (m) {
+      var after = m.viewsFrozen !== null ? m.viewsLive - m.viewsFrozen : null;
+      return '<tr><td><b>' + monthName(m.month) + '</b></td><td class="muted">' + dm(m.range.from) + '–' + dm(m.range.to) + '</td><td class="num">' + m.launches +
+        '</td><td class="num">' + m.reels + '</td><td class="num">' + m.barter + '</td><td class="num">' +
+        (m.viewsFrozen !== null ? '<b>' + fmt(m.viewsFrozen) + '</b> 🔒' : (m.closed ? '<span class="muted" title="Месяц закрылся до запуска сбора">—</span>' : '<span class="muted">идёт</span>')) +
+        '</td><td class="num">' + fmt(m.viewsLive) + '</td><td class="num">' + (after === null ? '—' : '+' + fmt(after)) +
+        '</td><td class="num">' + rub(m.fee) + '</td><td class="num">' + rub(m.goods) + '</td><td class="num">' + (m.cpm === null ? '—' : rub(m.cpm)) +
+        '</td><td class="num">' + (m.cpmFull === null ? '—' : rub(m.cpmFull)) + '</td><td class="num">' +
+        (m.plan && m.plan.views ? fmt(m.plan.views) + ' · ' + Math.round((m.viewsFrozen !== null ? m.viewsFrozen : m.viewsLive) / m.plan.views * 100) + '%' : '—') + '</td></tr>';
+    }).join('') + '</tbody>';
+}
+
+// ---------- залёты и площадки ----------
+function renderHot() {
+  var t = document.getElementById('hotTable');
+  if (!D.hot.length) { t.innerHTML = '<tbody><tr><td class="empty">Пока нет — появятся, когда накопится неделя данных.</td></tr></tbody>'; return; }
+  t.innerHTML = '<thead><tr><th>Блогер</th><th>Месяц</th><th class="num">+ за неделю</th><th class="num">Всего</th></tr></thead><tbody>' +
+    D.hot.map(function (l) {
+      return '<tr><td>' + blogCell(l) + '</td><td class="muted">' + monthName(l.cohort) + '</td><td class="num delta-up">+' + fmt(l.lastWeekInc) + '</td><td class="num">' + fmt(l.views) + '</td></tr>';
+    }).join('') + '</tbody>';
+}
+function renderPlatforms() {
+  document.getElementById('platformTable').innerHTML = '<thead><tr><th>Площадка</th><th class="num">Роликов</th><th class="num">Просмотры</th></tr></thead><tbody>' +
+    (D.platforms.length ? D.platforms.map(function (p) {
+      return '<tr><td>' + esc(p.platform) + '</td><td class="num">' + p.reels + '</td><td class="num">' + fmt(p.views) + '</td></tr>';
+    }).join('') : '<tr><td colspan="3" class="empty">Нет ссылок на ролики</td></tr>') + '</tbody>';
+}
+function blogCell(l) {
+  var reel = l.reels[0];
+  var name = l.blogUrl ? '<a href="' + esc(l.blogUrl) + '">' + esc(l.blog) + '</a>' : esc(l.blog);
+  var links = l.reels.map(function (r, i) { return '<a href="' + esc(r.url) + '" title="' + esc(r.platform) + '">' + (l.reels.length > 1 ? r.platform : 'ролик') + ' ↗</a>'; }).join(' ');
+  return name + (links ? ' <span class="small">' + links + '</span>' : '');
+}
+
+// ---------- таблица интеграций ----------
+var COLS = [
+  { k: 'blog', t: 'Блогер', f: function (l) { return blogCell(l); } },
+  { k: 'platform', t: 'Площадка' },
+  { k: 'status', t: 'Статус' },
+  { k: 'planDate', t: 'План', f: function (l) { return dm(l.planDate); } },
+  { k: 'pub', t: 'Вышла', f: function (l) { return dm(l.pub); } },
+  { k: 'views', t: 'Просмотры', n: 1, f: function (l) { return l.reels.length ? '<b>' + fmt(l.views) + '</b>' : '<span class="muted">нет ссылки</span>'; } },
+  { k: 'weekInc', t: '+ эта неделя', n: 1, f: function (l) { return l.weekInc ? '+' + fmt(l.weekInc) : '<span class="muted">0</span>'; } },
+  { k: 'lastWeekInc', t: '+ прошлая', n: 1, f: function (l) { return l.lastWeekInc ? '+' + fmt(l.lastWeekInc) : '<span class="muted">0</span>'; } },
+  { k: 'manualReach', t: 'Охват вручную', n: 1, f: function (l) { return l.manualReach ? fmt(l.manualReach) : '<span class="muted">—</span>'; } },
+  { k: 'price', t: 'Гонорар', n: 1, f: function (l) { return l.barter ? '<span class="badge">бартер</span>' : rub(l.price); } },
+  { k: 'goods', t: 'Товар + дост.', n: 1, f: function (l) { return rub(l.goods); } },
+  { k: 'cpm', t: 'CPM', n: 1, f: function (l) { return cpmCell(l.cpm, l.barter); } },
+  { k: 'cpmFull', t: 'CPM с товаром', n: 1, f: function (l) { return cpmCell(l.cpmFull, l.barter); } },
+  { k: 'articles', t: 'Артикулы', f: function (l) { return '<span class="small muted">' + esc(l.articles) + '</span>'; } }
+];
+var sortKey = 'pub', sortDir = -1;
+
+function cpmCell(v, barter) {
+  if (v === null || v === undefined) return '—';
+  var plan = (selectedMonth().plan || {}).cpm;
+  var cls = plan ? (v <= plan ? 'cpm-good' : 'cpm-bad') : '';
+  return '<span class="' + cls + '">' + fmt(v) + '</span>';
+}
+
+function filteredLaunches() {
+  var scope = document.getElementById('scope').value, m = document.getElementById('month').value;
+  var q = document.getElementById('search').value.trim().toLowerCase();
+  var pf = document.getElementById('platformFilter').value;
+  return D.launches.filter(function (l) {
+    if (scope === 'month' && l.cohort !== m) return false;
+    if (scope === 'waiting' && l.pub) return false;
+    if (pf && l.platform !== pf) return false;
+    if (q && [l.blog, l.status, l.articles, l.platform, l.format].join(' ').toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  }).sort(function (a, b) {
+    var x = a[sortKey], y = b[sortKey];
+    if (x === y) return 0;
+    if (x === null || x === undefined || x === '') return 1;
+    if (y === null || y === undefined || y === '') return -1;
+    return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ru')) * sortDir;
+  });
+}
+
+function renderLaunches() {
+  var m = document.getElementById('month').value, scope = document.getElementById('scope').value;
+  var rows = filteredLaunches();
+  document.getElementById('launchTitle').textContent = scope === 'month' ? 'Интеграции · ' + monthName(m) + ' (' + rows.length + ')' :
+    scope === 'waiting' ? 'Ожидают выхода (' + rows.length + ')' : 'Все интеграции (' + rows.length + ')';
+  var head = '<thead><tr>' + COLS.map(function (c) {
+    return '<th class="sortable' + (c.n ? ' num' : '') + (sortKey === c.k ? (sortDir > 0 ? ' asc' : ' desc') : '') + '" data-k="' + c.k + '" tabindex="0">' + c.t + '</th>';
+  }).join('') + '</tr></thead>';
+  var body = rows.length ? rows.map(function (l) {
+    return '<tr' + (l.issues.length ? ' class="warn" title="' + esc(l.issues.join('\n')) + '"' : '') + '>' + COLS.map(function (c) {
+      return '<td' + (c.n ? ' class="num"' : '') + '>' + (c.f ? c.f(l) : esc(l[c.k])) + '</td>';
+    }).join('') + '</tr>';
+  }).join('') : '<tr><td colspan="' + COLS.length + '" class="empty">Нет интеграций</td></tr>';
+  var t = document.getElementById('launchTable');
+  t.innerHTML = head + '<tbody>' + body + '</tbody>';
+  t.querySelectorAll('th.sortable').forEach(function (th) {
+    var go = function () {
+      var k = th.dataset.k;
+      if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = COLS.filter(function (c) { return c.k === k; })[0].n ? -1 : 1; }
+      renderLaunches();
+    };
+    th.addEventListener('click', go);
+    th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+}
+
+function downloadCsv() {
+  var rows = filteredLaunches();
+  var head = ['Строка', 'Блогер', 'Площадка', 'Статус', 'План', 'Вышла', 'Месяц отчёта', 'Просмотры', 'Прирост эта неделя', 'Прирост прошлая неделя', 'Охват вручную', 'Гонорар', 'Товар+доставка', 'CPM', 'CPM с товаром', 'Артикулы', 'Ссылки'];
+  var lines = [head].concat(rows.map(function (l) {
+    return [l.row, l.blog, l.platform, l.status, l.planDate, l.pub, l.cohort, l.views, l.weekInc, l.lastWeekInc, l.manualReach, l.price, l.goods,
+      l.cpm === null ? '' : Math.round(l.cpm), l.cpmFull === null ? '' : Math.round(l.cpmFull), l.articles, l.reels.map(function (r) { return r.url; }).join(' ')];
+  }));
+  var csv = '﻿' + lines.map(function (r) {
+    return r.map(function (v) { v = v === null || v === undefined ? '' : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';');
+  }).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'integrations-' + D.today + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+// ---------- проблемы ----------
+function renderIssues() {
+  var el = document.getElementById('issues');
+  if (!D.issues.length) { el.innerHTML = '<div class="empty">Всё в порядке ✓</div>'; return; }
+  el.innerHTML = '<ul style="padding-left:0;list-style:none">' + D.issues.map(function (x) {
+    return '<li><b>Строка ' + x.row + '</b> · ' + esc(x.blog || 'без названия') + '<ul>' + x.issues.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul></li>';
+  }).join('') + '</ul>';
+}
+
+document.getElementById('month').addEventListener('change', function () { renderMonthDependent(); });
+['search', 'platformFilter', 'scope'].forEach(function (id) {
+  document.getElementById(id).addEventListener(id === 'search' ? 'input' : 'change', renderLaunches);
+});
+document.getElementById('csv').addEventListener('click', downloadCsv);
+document.getElementById('reload').addEventListener('click', load);
+var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (D) renderWeeks(); }, 150); });
+load();
+</script>
+</body>
+</html>
